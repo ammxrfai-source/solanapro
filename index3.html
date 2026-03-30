@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Solana Pro">
+    <link rel="apple-touch-icon" href="https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/So11111111111111111111111111111111111111112/logo.png">
+    
+    <title>Solana Wallet Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root { --safe-top: env(safe-area-inset-top); --safe-bottom: env(safe-area-inset-bottom); }
+        body { background-color: #000; color: white; font-family: 'Inter', sans-serif; margin: 0; height: 100vh; width: 100vw; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+        .app-container { width: 100%; height: 100%; background-color: #0d0d12; position: relative; display: flex; flex-direction: column; }
+        
+        .screen { position: absolute; inset: 0; background-color: #0d0d12; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: all 0.5s ease; }
+        .hidden-screen { opacity: 0; pointer-events: none; transform: scale(0.95); }
+        .page { position: absolute; inset: 0; display: flex; flex-direction: column; transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1); opacity: 0; transform: translateY(10px); pointer-events: none; padding-top: 10px; overflow-y: auto; z-index: 10; padding-bottom: 120px; }
+        .page.active { opacity: 1; transform: translateY(0); pointer-events: auto; }
+
+        .step-content { transition: all 0.4s ease; }
+        .fade-out { opacity: 0; transform: translateX(-20px); }
+        .fade-in { opacity: 1; transform: translateX(0); }
+
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .spinner { width: 40px; height: 40px; border: 3px solid rgba(124, 102, 238, 0.1); border-top: 3px solid #7c66ee; border-radius: 50%; animation: spin 0.8s linear infinite; }
+        
+        .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 200; opacity: 0; pointer-events: none; transition: opacity 0.3s ease; display: flex; align-items: flex-end; }
+        .overlay.active { opacity: 1; pointer-events: auto; }
+        .modal-sheet { width: 100%; background: #16161e; border-top-left-radius: 32px; border-top-right-radius: 32px; padding: 24px; transform: translateY(100%); transition: transform 0.4s cubic-bezier(0.17, 0.84, 0.44, 1); padding-bottom: calc(var(--safe-bottom) + 20px); max-height: 85vh; overflow-y: auto; }
+        .overlay.active .modal-sheet { transform: translateY(0); }
+
+        .dot { width: 14px; height: 14px; border: 2px solid #3f3f46; border-radius: 50%; transition: background 0.2s; }
+        .dot.filled { background-color: #7c66ee; border-color: #7c66ee; box-shadow: 0 0 12px #7c66ee; }
+        .num-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 25px; margin-top: 40px; width: 90%; max-width: 350px; justify-items: center; }
+        .num-btn { width: 80px; height: 80px; border-radius: 50%; background: #1a1a20; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 600; cursor: pointer; }
+        .num-btn:active { background: #27272e; transform: scale(0.95); }
+        
+        .slider-track { width: 100%; height: 64px; background: #1a1a20; border-radius: 32px; position: relative; overflow: hidden; border: 1px solid rgba(255,255,255,0.05); }
+        .slider-handle { width: 56px; height: 56px; background: #7c66ee; border-radius: 50%; position: absolute; left: 4px; top: 4px; display: flex; align-items: center; justify-content: center; z-index: 10; cursor: pointer; color: white; font-size: 20px; }
+        
+        .nav-item.active { color: #7c66ee !important; opacity: 1 !important; }
+        .nft-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 15px; }
+        .nft-item { aspect-ratio: 1; border-radius: 20px; overflow: hidden; background: #1a1a20; border: 1px solid rgba(255,255,255,0.05); }
+
+        /* Toast Notification */
+        #toast { position: fixed; top: 60px; left: 50%; transform: translateX(-50%) translateY(-100px); background: #7c66ee; color: white; padding: 12px 24px; border-radius: 20px; font-weight: 700; font-size: 14px; z-index: 1000; transition: transform 0.4s cubic-bezier(0.17, 0.84, 0.44, 1); box-shadow: 0 10px 25px rgba(124, 102, 238, 0.3); }
+        #toast.show { transform: translateX(-50%) translateY(0); }
+    </style>
+</head>
+<body>
+
+<div id="toast">Address Copied!</div>
+
+<div class="app-container">
+    <div id="splash-screen" class="screen">
+        <div class="w-24 h-24 mb-6"><svg viewBox="0 0 397 311" fill="none"><path d="M64.6 237.9c2.4-2.4 5.7-3.8 9.2-3.8h317.4c5.8 0 8.7 7 4.6 11.1l-62.7 62.7c-2.4 2.4-5.7 3.8-9.2 3.8H6.5c-5.8 0-8.7-7-4.6-11.1l62.7-62.7zM64.6 3.8C67.1 1.4 70.4 0 73.8 0h317.4c5.8 0 8.7 7 4.6 11.1L333.1 73.8c-2.4 2.4-5.7 3.8-9.2 3.8H6.5c-5.8 0-8.7-7-4.6-11.1L64.6 3.8zM333.1 120.1c-2.4-2.4-5.7-3.8-9.2-3.8H6.5c-5.8 0-8.7 7-4.6 11.1l62.7 62.7c2.4 2.4 5.7 3.8 9.2 3.8h317.4c5.8 0 8.7-7 4.6-11.1l-62.7-62.7z" fill="url(#sg)"/><defs><linearGradient id="sg" x1="397" y1="155.5" x2="0" y2="155.5" gradientUnits="userSpaceOnUse"><stop stop-color="#00FFA3"/><stop offset="1" stop-color="#DC1FFF"/></linearGradient></defs></svg></div>
+    </div>
+
+    <div id="passcode-screen" class="screen hidden-screen">
+        <h2 class="text-2xl font-bold mb-10">Enter Passcode</h2>
+        <div id="pass-dots-container" class="flex gap-6 mb-12">
+            <div class="dot" id="dot-0"></div><div class="dot" id="dot-1"></div><div class="dot" id="dot-2"></div><div class="dot" id="dot-3"></div>
+        </div>
+        <div class="num-pad">
+            <div class="num-btn" onclick="pK('1')">1</div><div class="num-btn" onclick="pK('2')">2</div><div class="num-btn" onclick="pK('3')">3</div>
+            <div class="num-btn" onclick="pK('4')">4</div><div class="num-btn" onclick="pK('5')">5</div><div class="num-btn" onclick="pK('6')">6</div>
+            <div class="num-btn" onclick="pK('7')">7</div><div class="num-btn" onclick="pK('8')">8</div><div class="num-btn" onclick="pK('9')">9</div>
+            <div class="w-20"></div><div class="num-btn" onclick="pK('0')">0</div><div class="num-btn text-zinc-500" onclick="pK('b')"><i class="fa-solid fa-delete-left"></i></div>
+        </div>
+    </div>
+
+    <div id="main-ui" class="flex-1 flex flex-col opacity-0 pointer-events-none transition-opacity duration-500" style="padding-top: var(--safe-top);">
+        <header class="px-6 flex justify-between items-center py-4">
+            <button onclick="toggleOverlay('account-modal')" class="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-emerald-400 flex items-center justify-center font-bold shadow-lg shadow-purple-500/20">AF</button>
+            <button onclick="toggleOverlay('wallet-switcher')" class="bg-zinc-900 px-4 py-1.5 rounded-full text-sm font-bold flex items-center border border-white/5">
+                <span id="current-wallet-name">Wallet02-M5Y</span> <i class="fa-solid fa-chevron-down text-[10px] ml-1"></i>
+            </button>
+            <div class="relative">
+                <i class="fa-solid fa-bell text-xl text-zinc-400"></i>
+                <div class="absolute -top-1 -right-1 w-2 h-2 bg-red-500 rounded-full"></div>
+            </div>
+        </header>
+
+        <div class="flex-1 relative">
+            <div id="page-wallet" class="page active px-6">
+                <div class="flex mb-6 border-b border-gray-900 font-bold text-lg">
+                    <button onclick="switchTab('tokens')" id="tab-tokens" class="flex-1 pb-3 text-center border-b-2 border-[#7c66ee]">Coin</button>
+                    <button onclick="switchTab('nfts')" id="tab-nfts" class="flex-1 pb-3 text-center text-zinc-500">NFT</button>
+                </div>
+
+                <div id="token-view">
+                    <div class="flex flex-col items-center">
+                        <div class="text-zinc-400 text-sm font-bold mb-2">Total Balance</div>
+                        <h1 class="text-[44px] font-extrabold tracking-tighter leading-none">$<span id="main-balance">0.00</span></h1>
+                        <div class="text-zinc-500 font-semibold text-xl mt-2"><span id="sol-amount">0.00</span> SOL</div>
+                        <div class="mt-4 bg-green-500/10 px-4 py-2 rounded-xl text-[#22c55e] font-bold text-sm flex items-center gap-2 animate-pulse">
+                            <i class="fa-solid fa-chart-line"></i> Today +$10,814.42 ▲ 0.25%
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-4 gap-4 my-8 text-center px-2">
+                        <div onclick="toggleOverlay('send-modal')" class="flex flex-col items-center gap-2 cursor-pointer group"><div class="w-14 h-14 rounded-2xl bg-zinc-800 flex items-center justify-center text-xl group-active:scale-90 transition-transform"><i class="fa-solid fa-arrow-up text-purple-400"></i></div><span class="text-[11px] font-bold">Send</span></div>
+                        <div onclick="toggleOverlay('receive-modal')" class="flex flex-col items-center gap-2 cursor-pointer group"><div class="w-14 h-14 rounded-2xl bg-zinc-800 flex items-center justify-center text-xl group-active:scale-90 transition-transform"><i class="fa-solid fa-arrow-down text-emerald-400"></i></div><span class="text-[11px] font-bold">Receive</span></div>
+                        <div class="flex flex-col items-center gap-2 opacity-40"><div class="w-14 h-14 rounded-2xl bg-zinc-800 flex items-center justify-center text-xl"><i class="fa-solid fa-plus"></i></div><span class="text-[11px] font-bold">Buy</span></div>
+                        <div onclick="toggleOverlay('more-modal')" class="flex flex-col items-center gap-2 cursor-pointer group"><div class="w-14 h-14 rounded-2xl bg-zinc-800 flex items-center justify-center text-xl group-active:scale-90 transition-transform"><i class="fa-solid fa-ellipsis"></i></div><span class="text-[11px] font-bold">More</span></div>
+                    </div>
+
+                    <div class="space-y-3">
+                        <div class="bg-[#1a1a20] rounded-3xl p-5 flex items-center gap-4 border border-white/5">
+                            <div class="w-12 h-12 bg-black rounded-full p-2"><svg viewBox="0 0 397 311" class="w-full h-full"><path d="M64.6 237.9c2.4-2.4 5.7-3.8 9.2-3.8h317.4c5.8 0 8.7 7 4.6 11.1l-62.7 62.7c-2.4 2.4-5.7 3.8-9.2 3.8H6.5c-5.8 0-8.7-7-4.6-11.1l62.7-62.7zM64.6 3.8C67.1 1.4 70.4 0 73.8 0h317.4c5.8 0 8.7 7 4.6 11.1L333.1 73.8c-2.4 2.4-5.7 3.8-9.2 3.8H6.5c-5.8 0-8.7-7-4.6-11.1L64.6 3.8zM333.1 120.1c-2.4-2.4-5.7-3.8-9.2-3.8H6.5c-5.8 0-8.7 7-4.6 11.1l62.7 62.7c2.4 2.4 5.7 3.8 9.2 3.8h317.4c5.8 0 8.7-7 4.6-11.1l-62.7-62.7z" fill="url(#cg)"/><defs><linearGradient id="cg" x1="397" y1="155.5" x2="0" y2="155.5" gradientUnits="userSpaceOnUse"><stop stop-color="#00FFA3"/><stop offset="1" stop-color="#DC1FFF"/></linearGradient></defs></svg></div>
+                            <div class="flex-1 flex justify-between items-center">
+                                <div><div class="font-bold">Solana</div><div class="text-xs text-zinc-500 font-bold"><span id="sol-card-amount">0.00</span> SOL</div></div>
+                                <div class="text-right font-bold text-lg">$<span id="card-balance">0.00</span></div>
+                            </div>
+                        </div>
+                        <div class="bg-[#1a1a20] rounded-3xl p-5 flex items-center gap-4 border border-white/5 opacity-60">
+                            <div class="w-12 h-12 bg-blue-500/20 rounded-full flex items-center justify-center text-blue-400 text-xl"><i class="fa-solid fa-dollar-sign"></i></div>
+                            <div class="flex-1 flex justify-between items-center">
+                                <div><div class="font-bold">USDC</div><div class="text-xs text-zinc-500 font-bold">0.00 USDC</div></div>
+                                <div class="text-right font-bold text-lg">$0.00</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="nft-view" class="hidden">
+                    <h3 class="font-bold text-zinc-400 text-sm uppercase tracking-widest">Collectibles (4)</h3>
+                    <div class="nft-grid">
+                        <div class="nft-item flex items-center justify-center"><i class="fa-solid fa-mask text-4xl text-purple-500 opacity-40"></i></div>
+                        <div class="nft-item flex items-center justify-center"><i class="fa-solid fa-skull text-4xl text-emerald-500 opacity-40"></i></div>
+                        <div class="nft-item flex items-center justify-center"><i class="fa-solid fa-crown text-4xl text-orange-500 opacity-40"></i></div>
+                        <div class="nft-item flex items-center justify-center"><i class="fa-solid fa-gem text-4xl text-blue-500 opacity-40"></i></div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="page-market" class="page px-6">
+                <h2 class="text-2xl font-bold mb-6 mt-4">Market</h2>
+                <div id="market-list" class="space-y-4"></div>
+            </div>
+
+            <div id="page-explore" class="page px-6">
+                <h2 class="text-2xl font-bold mb-6 mt-4">Explore</h2>
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-zinc-900 p-6 rounded-3xl border border-white/5 text-center"><i class="fa-solid fa-rocket text-3xl mb-3 text-purple-500"></i><p class="font-bold">Raydium</p></div>
+                    <div class="bg-zinc-900 p-6 rounded-3xl border border-white/5 text-center"><i class="fa-solid fa-landmark text-3xl mb-3 text-emerald-400"></i><p class="font-bold">Jupiter</p></div>
+                </div>
+            </div>
+        </div>
+
+        <footer class="flex justify-around py-6 border-t border-gray-900 bg-[#0d0d12]">
+            <button onclick="navTo('wallet')" id="nav-wallet" class="nav-item active flex flex-col items-center text-xs font-bold gap-1 text-zinc-500 opacity-50"><i class="fa-solid fa-wallet text-2xl"></i><span>Wallet</span></button>
+            <button onclick="navTo('market')" id="nav-market" class="nav-item flex flex-col items-center text-xs font-bold gap-1 text-zinc-500 opacity-50"><i class="fa-solid fa-chart-line text-2xl"></i><span>Market</span></button>
+            <button onclick="navTo('explore')" id="nav-explore" class="nav-item flex flex-col items-center text-xs font-bold gap-1 text-zinc-500 opacity-50"><i class="fa-solid fa-border-all text-2xl"></i><span>Explore</span></button>
+        </footer>
+    </div>
+
+    <div id="send-modal" class="overlay" onclick="closeAllOverlays()">
+        <div class="modal-sheet" onclick="event.stopPropagation()">
+            <div class="w-12 h-1 bg-zinc-800 rounded-full mx-auto mb-8"></div>
+            
+            <div id="send-step-1" class="step-content">
+                <h3 class="text-2xl font-bold mb-6">Send Solana</h3>
+                <input type="text" id="send-addr-input" placeholder="Recipient Address" class="w-full bg-zinc-900 p-5 rounded-2xl border border-white/5 outline-none mb-6 font-mono text-sm">
+                <button onclick="goToStep(2)" class="w-full bg-[#7c66ee] py-4 rounded-2xl font-bold active:scale-95 transition-transform">Next</button>
+            </div>
+
+            <div id="send-step-2" class="step-content hidden">
+                <div class="flex items-center gap-4 mb-8 text-left"><div class="w-14 h-14 rounded-full bg-zinc-800 flex items-center justify-center text-xl font-bold text-indigo-400">H</div><div><h4 class="font-bold text-xl">Haseeb</h4><p class="text-xs text-zinc-500 font-mono">DbkpKcf...esgxyLL</p></div></div>
+                
+                <div class="relative mb-10">
+                    <input type="number" id="send-amount-input" placeholder="0.00" class="bg-transparent text-5xl font-extrabold outline-none w-full text-center border-b border-zinc-800 pb-2" oninput="calculateConversion()">
+                    <div id="currency-label" class="mt-2 text-[#7c66ee] font-bold text-lg cursor-pointer" onclick="toggleCurrency()">SOL <i class="fa-solid fa-repeat text-xs ml-1"></i></div>
+                    <div id="conversion-text" class="text-zinc-500 text-sm mt-1 font-bold">≈ $0.00 USD</div>
+                </div>
+
+                <button onclick="goToStep(3)" class="w-full bg-[#7c66ee] py-4 rounded-2xl font-bold active:scale-95 transition-transform">Review</button>
+            </div>
+
+            <div id="send-step-3" class="step-content hidden">
+                <h3 class="text-xl font-bold mb-8 text-center">Confirm Transfer</h3>
+                <div class="bg-zinc-900/50 p-6 rounded-3xl mb-8 border border-white/5">
+                    <div class="flex justify-between mb-4"><span class="text-zinc-500 font-bold">Amount</span><span id="review-amt" class="font-bold">0 SOL</span></div>
+                    <div class="flex justify-between mb-4"><span class="text-zinc-500 font-bold">Network Fee</span><span class="font-bold text-emerald-400">0.00025 SOL</span></div>
+                    <div class="flex justify-between border-t border-white/10 pt-4"><span class="text-zinc-500 font-bold">Total Cost</span><span id="review-total" class="font-bold">0 SOL</span></div>
+                </div>
+                <div class="slider-track" id="slider-track"><div class="slider-handle" id="slider-handle"><i class="fa-solid fa-chevron-right"></i></div><div class="w-full h-full flex items-center justify-center text-xs font-bold text-zinc-600">Slide to Send</div></div>
+            </div>
+
+            <div id="send-loading" class="step-content hidden text-center py-12">
+                <div class="spinner mx-auto mb-6"></div>
+                <h3 class="text-xl font-bold">Broadcasting Transaction...</h3>
+                <p class="text-zinc-500 text-sm mt-2">Finalizing on Solana Mainnet</p>
+            </div>
+
+            <div id="send-step-4" class="step-content hidden text-center py-6">
+                <div class="w-20 h-20 bg-green-500 rounded-full mx-auto flex items-center justify-center text-4xl mb-6 shadow-lg shadow-green-500/20"><i class="fa-solid fa-check"></i></div>
+                <h3 class="text-3xl font-extrabold mb-10">Confirmed</h3>
+                <button onclick="closeAllOverlays()" class="w-full bg-zinc-800 py-4 rounded-2xl font-bold active:scale-95 transition-transform">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="more-modal" class="overlay" onclick="closeAllOverlays()">
+        <div class="modal-sheet" onclick="event.stopPropagation()">
+            <div class="w-12 h-1 bg-zinc-800 rounded-full mx-auto mb-8"></div>
+            <h3 class="text-xl font-bold mb-6">Advanced Actions</h3>
+            <div class="grid grid-cols-2 gap-4 mb-8">
+                <div class="bg-zinc-900 p-5 rounded-3xl border border-white/5 flex flex-col items-center gap-2 active:scale-95 transition-transform"><i class="fa-solid fa-shield-halved text-2xl text-blue-400"></i><span class="text-xs font-bold">Security</span></div>
+                <div class="bg-zinc-900 p-5 rounded-3xl border border-white/5 flex flex-col items-center gap-2 active:scale-95 transition-transform"><i class="fa-solid fa-clock-rotate-left text-2xl text-purple-400"></i><span class="text-xs font-bold">History</span></div>
+                <div class="bg-zinc-900 p-5 rounded-3xl border border-white/5 flex flex-col items-center gap-2 active:scale-95 transition-transform"><i class="fa-solid fa-gear text-2xl text-zinc-500"></i><span class="text-xs font-bold">Settings</span></div>
+                <div onclick="location.reload()" class="bg-zinc-900 p-5 rounded-3xl border border-white/5 flex flex-col items-center gap-2 active:scale-95 transition-transform"><i class="fa-solid fa-power-off text-2xl text-red-500"></i><span class="text-xs font-bold">Lock</span></div>
+            </div>
+            <h4 class="text-zinc-500 font-bold text-xs uppercase mb-4 tracking-widest">Recent Activity</h4>
+            <div id="history-log" class="space-y-3">
+                <div class="flex items-center justify-between p-4 bg-zinc-900/30 rounded-2xl border border-white/5"><div class="flex items-center gap-3"><i class="fa-solid fa-arrow-down-long text-emerald-400"></i><div><p class="font-bold text-sm">Received</p><p class="text-[10px] text-zinc-500">Today, 2:14 PM</p></div></div><p class="font-bold text-sm text-emerald-400">+50 SOL</p></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="account-modal" class="overlay" onclick="closeAllOverlays()">
+        <div class="modal-sheet" onclick="event.stopPropagation()">
+            <div class="w-12 h-1 bg-zinc-800 rounded-full mx-auto mb-8"></div>
+            <div class="flex flex-col items-center mb-8">
+                <div class="w-24 h-24 rounded-full bg-gradient-to-br from-purple-500 to-emerald-400 flex items-center justify-center text-4xl font-extrabold mb-4">AF</div>
+                <h3 class="text-2xl font-bold">Ammar Faiz</h3><p class="text-[#7c66ee] font-semibold">@ammxr25</p>
+            </div>
+            <div class="space-y-3">
+                <div class="bg-zinc-900 p-4 rounded-2xl flex items-center gap-4 border border-white/5"><i class="fa-solid fa-envelope text-zinc-500 w-5"></i><div><p class="text-[10px] text-zinc-500 font-bold uppercase">Email</p><p class="font-bold text-sm">ammarfaiz268@gmail.com</p></div></div>
+                <div class="bg-zinc-900 p-4 rounded-2xl flex items-center gap-4 border border-white/5"><i class="fa-solid fa-phone text-zinc-500 w-5"></i><div><p class="text-[10px] text-zinc-500 font-bold uppercase">Phone</p><p class="font-bold text-sm">+44 7454 720 603</p></div></div>
+                <div class="bg-zinc-900 p-4 rounded-2xl flex items-center gap-4 border border-white/5"><i class="fa-solid fa-at text-zinc-500 w-5"></i><div><p class="text-[10px] text-zinc-500 font-bold uppercase">Username</p><p class="font-bold text-sm">ammxr25</p></div></div>
+            </div>
+            <button onclick="closeAllOverlays()" class="w-full mt-8 bg-zinc-800 py-4 rounded-2xl font-bold">Close</button>
+        </div>
+    </div>
+
+    <div id="receive-modal" class="overlay" onclick="closeAllOverlays()"><div class="modal-sheet" onclick="event.stopPropagation()"><div class="w-12 h-1 bg-zinc-800 rounded-full mx-auto mb-8"></div><h3 class="text-2xl font-bold mb-8 text-center">Receive</h3><div class="bg-white p-6 rounded-[40px] w-48 h-48 mx-auto mb-8 flex items-center justify-center text-black text-7xl"><i class="fa-solid fa-qrcode"></i></div><div onclick="copyToClipboard('M5Y8...xL92P0k')" class="bg-zinc-900 p-5 rounded-2xl text-center cursor-pointer border border-white/5 active:bg-zinc-800 transition-colors"><p class="font-mono text-xs break-all font-bold">M5Y8...xL92P0k</p><p class="text-[10px] text-purple-400 mt-2 font-bold uppercase">Tap to copy address</p></div></div></div>
+    <div id="wallet-switcher" class="overlay" onclick="closeAllOverlays()"><div class="modal-sheet" onclick="event.stopPropagation()"><div class="w-12 h-1 bg-zinc-800 rounded-full mx-auto mb-6"></div><div onclick="switchWallet('Wallet02-M5Y')" class="p-4 bg-zinc-900 rounded-2xl mb-3 flex justify-between font-bold cursor-pointer border border-white/5"><span>Wallet02-M5Y</span><span class="text-zinc-500">M5Y...</span></div><div onclick="switchWallet('Whale-Vault')" class="p-4 bg-zinc-900 rounded-2xl flex justify-between font-bold cursor-pointer border border-white/5"><span>Whale-Vault</span><span class="text-zinc-500">WHALE...</span></div></div></div>
+</div>
+
+<script>
+    const PASS = "2684";
+    const SOL_PRICE = 184.22;
+    const NETWORK_FEE = 0.00025;
+    let input = "";
+    let activeWallet = 'Wallet02-M5Y';
+    let balanceDeductionSOL = 0;
+    let isUSDMode = false;
+    const CONFIG = { 'Wallet02-M5Y': { base: 4336583.23, solBase: 52828.83 }, 'Whale-Vault': { base: 6523000.00, solBase: 79548.78 } };
+
+    window.onload = () => {
+        populateMarket();
+        setTimeout(() => { document.getElementById('splash-screen').classList.add('hidden-screen'); document.getElementById('passcode-screen').classList.remove('hidden-screen'); }, 1000);
+    };
+
+    function copyToClipboard(txt) {
+        const t = document.getElementById('toast');
+        t.classList.add('show');
+        setTimeout(() => t.classList.remove('show'), 2000);
+    }
+
+    function pK(key) {
+        if (key === 'b') input = input.slice(0, -1); else if (input.length < 4) input += key;
+        for (let i = 0; i < 4; i++) document.getElementById(`dot-${i}`).classList.toggle('filled', i < input.length);
+        if (input.length === 4) {
+            if (input === PASS) { document.getElementById('passcode-screen').classList.add('hidden-screen'); document.getElementById('main-ui').classList.remove('opacity-0', 'pointer-events-none'); updateDisplay(); }
+            else { input = ""; for (let i = 0; i < 4; i++) document.getElementById(`dot-${i}`).classList.remove('filled'); }
+        }
+    }
+
+    function switchTab(tab) {
+        document.getElementById('token-view').classList.toggle('hidden', tab === 'nfts');
+        document.getElementById('nft-view').classList.toggle('hidden', tab === 'tokens');
+        document.getElementById('tab-tokens').classList.toggle('border-[#7c66ee]', tab === 'tokens');
+        document.getElementById('tab-tokens').classList.toggle('text-zinc-500', tab !== 'tokens');
+        document.getElementById('tab-nfts').classList.toggle('border-[#7c66ee]', tab === 'nfts');
+        document.getElementById('tab-nfts').classList.toggle('text-zinc-500', tab !== 'nfts');
+        document.getElementById('tab-nfts').classList.toggle('border-b-2', tab === 'nfts');
+        document.getElementById('tab-tokens').classList.toggle('border-b-2', tab === 'tokens');
+    }
+
+    function navTo(pageId) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+        document.getElementById(`page-${pageId}`).classList.add('active');
+        document.getElementById(`nav-${pageId}`).classList.add('active');
+    }
+
+    function goToStep(num) {
+        const current = document.querySelector('.step-content:not(.hidden)');
+        const next = document.getElementById(`send-step-${num}`);
+        
+        if (num === 2 && document.getElementById('send-addr-input').value !== "DbkpKcfvpsjPwXn7mShrLvoc1eQdZVhQcTkzaesgxyLL") {
+            alert("Invalid Address"); return;
+        }
+
+        current.classList.add('fade-out');
+        setTimeout(() => {
+            current.classList.add('hidden');
+            current.classList.remove('fade-out');
+            next.classList.remove('hidden');
+            next.classList.add('fade-in');
+            if (num === 3) {
+                const amt = parseFloat(document.getElementById('send-amount-input').value) || 0;
+                let solValue = isUSDMode ? (amt / SOL_PRICE) : amt;
+                let total = solValue + NETWORK_FEE;
+                document.getElementById('review-amt').innerText = isUSDMode ? `$${amt.toFixed(2)}` : `${amt} SOL`;
+                document.getElementById('review-total').innerText = `${total.toFixed(5)} SOL`;
+                setupSlider(total, solValue);
+            }
+        }, 300);
+    }
+
+    function toggleCurrency() {
+        isUSDMode = !isUSDMode;
+        document.getElementById('currency-label').innerHTML = isUSDMode ? 'USD <i class="fa-solid fa-repeat text-xs ml-1"></i>' : 'SOL <i class="fa-solid fa-repeat text-xs ml-1"></i>';
+        calculateConversion();
+    }
+
+    function calculateConversion() {
+        const val = parseFloat(document.getElementById('send-amount-input').value) || 0;
+        const conv = isUSDMode ? (val / SOL_PRICE).toFixed(4) : (val * SOL_PRICE).toFixed(2);
+        document.getElementById('conversion-text').innerText = isUSDMode ? `≈ ${conv} SOL` : `≈ $${conv} USD`;
+    }
+
+    function setupSlider(totalVal, solVal) {
+        const h = document.getElementById('slider-handle'), t = document.getElementById('slider-track');
+        let drag = false;
+        const move = (e) => {
+            if(!drag) return;
+            const x = Math.max(0, Math.min((e.touches ? e.touches[0].clientX : e.clientX) - t.getBoundingClientRect().left - 28, t.offsetWidth - 64));
+            h.style.transform = `translateX(${x}px)`;
+            if(x >= t.offsetWidth - 64) { drag = false; finalize(totalVal, solVal); }
+        };
+        h.addEventListener('mousedown', () => drag = true); h.addEventListener('touchstart', () => drag = true);
+        window.addEventListener('mousemove', move); window.addEventListener('touchmove', move);
+        window.addEventListener('mouseup', () => { if(drag){ drag=false; h.style.transform="translateX(0px)"; } });
+    }
+
+    function finalize(val, solVal) {
+        document.getElementById('send-step-3').classList.add('hidden');
+        document.getElementById('send-loading').classList.remove('hidden');
+        setTimeout(() => {
+            balanceDeductionSOL += val;
+            document.getElementById('send-loading').classList.add('hidden');
+            document.getElementById('send-step-4').classList.remove('hidden');
+            
+            // Add to history
+            const log = document.getElementById('history-log');
+            const entry = document.createElement('div');
+            entry.className = "flex items-center justify-between p-4 bg-zinc-900/30 rounded-2xl border border-white/5";
+            entry.innerHTML = `<div class="flex items-center gap-3"><i class="fa-solid fa-arrow-up-long text-red-400"></i><div><p class="font-bold text-sm">Sent to Haseeb</p><p class="text-[10px] text-zinc-500">Just now</p></div></div><p class="font-bold text-sm text-red-400">-${solVal.toFixed(3)} SOL</p>`;
+            log.prepend(entry);
+            
+            updateDisplay();
+        }, 2000);
+    }
+
+    function updateDisplay() {
+        const c = CONFIG[activeWallet];
+        const s = c.solBase - balanceDeductionSOL;
+        const u = c.base - (balanceDeductionSOL * SOL_PRICE);
+        animate(document.getElementById('main-balance'), u, 2);
+        animate(document.getElementById('card-balance'), u, 2);
+        animate(document.getElementById('sol-amount'), s, 2);
+        animate(document.getElementById('sol-card-amount'), s, 2);
+    }
+
+    function animate(o, e, d) {
+        let s = parseFloat(o.innerText.replace(/,/g, '')) || 0, dur = 800, start = null;
+        const step = (now) => {
+            if(!start) start = now;
+            const p = Math.min((now - start) / dur, 1);
+            const v = p * (e - s) + s;
+            o.innerText = v.toLocaleString(undefined, {minimumFractionDigits: d, maximumFractionDigits: d});
+            if(p < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+    }
+
+    function toggleOverlay(id) {
+        if (id === 'send-modal') {
+            document.getElementById('send-step-1').classList.remove('hidden');
+            ['send-step-2','send-step-3','send-loading','send-step-4'].forEach(s => document.getElementById(s).classList.add('hidden'));
+            document.getElementById('slider-handle').style.transform = "translateX(0px)";
+        }
+        document.getElementById(id).classList.add('active');
+    }
+    function closeAllOverlays() { document.querySelectorAll('.overlay').forEach(o => o.classList.remove('active')); }
+    function switchWallet(n) { activeWallet = n; document.getElementById('current-wallet-name').innerText = n; updateDisplay(); closeAllOverlays(); }
+    function populateMarket() {
+        const coins = [{n:'Bitcoin', p:'$68,432'}, {n:'Ethereum', p:'$3,488'}, {n:'Solana', p:'$184.22'}];
+        document.getElementById('market-list').innerHTML = coins.map(c => `<div class="p-4 bg-zinc-900 border border-white/5 rounded-2xl flex justify-between font-bold active:bg-zinc-800 transition-colors"><span>${c.n}</span><span>${c.p}</span></div>`).join('');
+    }
+</script>
+</body>
+</html>
